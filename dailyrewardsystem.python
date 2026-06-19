@@ -1,0 +1,49 @@
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from datetime import datetime
+from zoneinfo import ZoneInfo
+import logging
+
+# Configurando um sistema de logs para registrar erros no servidor
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+# Criando a API
+app = FastAPI(title="Roblox Daily Rewards API")
+FUSO_BRASILIA = ZoneInfo("America/Sao_Paulo")
+
+# Estrutura blindada do que esperamos receber do Roblox
+class PlayerData(BaseModel):
+    user_id: int
+    last_claimed: str | None = None
+
+@app.post("/check_reward")
+def check_reward(player: PlayerData):
+    try:
+        # Pega a hora cravada de Brasília
+        agora = datetime.now(FUSO_BRASILIA)
+        hoje_str = agora.strftime("%Y-%m-%d")
+        
+        logger.info(f"Verificando jogador {player.user_id}. Último resgate: {player.last_claimed}")
+        
+        # Lógica de validação
+        if not player.last_claimed or player.last_claimed != hoje_str:
+            return {
+                "success": True, 
+                "can_claim": True, 
+                "today_date": hoje_str,
+                "message": "Recompensa liberada!"
+            }
+        
+        return {
+            "success": True,
+            "can_claim": False,
+            "today_date": hoje_str,
+            "message": "O jogador já resgatou a recompensa hoje."
+        }
+        
+    except Exception as e:
+        # Se qualquer erro bizarro acontecer, a API não cai. Ela avisa o erro.
+        logger.error(f"Erro ao processar recompensa: {e}")
+        raise HTTPException(status_code=500, detail="Erro interno no servidor de recompensas
+        .")
